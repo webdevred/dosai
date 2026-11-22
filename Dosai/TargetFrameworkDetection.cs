@@ -269,17 +269,52 @@ internal static class TargetFrameworkDetection
         return null;
     }
 
+    private static IEnumerable<string> ProjectAndBuildFiles(string root) =>
+        SafeFileRead.EnumerateAllFilesSafe(root, "*.csproj")
+            .Concat(SafeFileRead.EnumerateAllFilesSafe(root, "*.fsproj"))
+            .Concat(SafeFileRead.EnumerateAllFilesSafe(root, "*.vbproj"))
+            .Concat(SafeFileRead.EnumerateAllFilesSafe(root, "Directory.Build.props"))
+            .Concat(SafeFileRead.EnumerateAllFilesSafe(root, "Directory.Build.targets"))
+            .Where(file => !MsBuildImports.IsUnderBuildDirectory(root, file));
+
+    /// <summary>
+    ///     Whether a <c>TargetFramework</c> or <c>TargetFrameworks</c> element under the root names
+    ///     <paramref name="moniker" />: only an SDK-style project declares one, a classic project
+    ///     carries <c>TargetFrameworkVersion</c> instead.
+    /// </summary>
+    internal static bool IsTargetedBySdkStyleProject(string root, string moniker)
+    {
+        try
+        {
+            foreach (var projectFile in ProjectAndBuildFiles(root))
+            {
+                foreach (var segment in MsBuildImports.Expand(root, Path.GetDirectoryName(projectFile)!, projectFile))
+                {
+                    foreach (var match in TargetFrameworkRegex.Matches(segment.Content).Cast<System.Text.RegularExpressions.Match>())
+                    {
+                        var targets = match.Groups[1].Value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                        if (targets.Contains(moniker, StringComparer.OrdinalIgnoreCase))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // Best-effort like detection itself: an unreadable tree names no SDK-style target.
+        }
+
+        return false;
+    }
+
     private static IReadOnlyList<string> DetectNoCache(string root)
     {
         var detected = new List<string>();
         try
         {
-            var projectFiles = SafeFileRead.EnumerateAllFilesSafe(root, "*.csproj")
-                .Concat(SafeFileRead.EnumerateAllFilesSafe(root, "*.fsproj"))
-                .Concat(SafeFileRead.EnumerateAllFilesSafe(root, "*.vbproj"))
-                .Concat(SafeFileRead.EnumerateAllFilesSafe(root, "Directory.Build.props"))
-                .Concat(SafeFileRead.EnumerateAllFilesSafe(root, "Directory.Build.targets"));
-            foreach (var projectFile in projectFiles.Where(file => !MsBuildImports.IsUnderBuildDirectory(root, file)))
+            foreach (var projectFile in ProjectAndBuildFiles(root))
             {
                 CollectTargetFrameworks(root, Path.GetDirectoryName(projectFile)!, projectFile, detected);
             }

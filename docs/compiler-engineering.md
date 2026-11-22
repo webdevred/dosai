@@ -80,18 +80,25 @@ process-wide fallback then skips its `System.Private.*` companions, because a se
 Missing packs degrade to diagnostics, never failures, and the reference resolution is cached per
 scan root so it is deterministic across the run.
 
-A net4x tree reads the .NET Framework reference assemblies from the NuGet cache (issue #127):
-restore auto-fetches `microsoft.netframework.referenceassemblies.<tfm>`, and the exact package
-(highest version, layout `build/.NETFramework/v<Major.Minor[.Patch]>/` plus its `Facades/`, no
-cross-TFM substitution; a lower package version serves when the highest lacks the target's folder) owns the whole set the way a base reference pack owns the corlib, only
+A net4x tree reads the .NET Framework reference assemblies from the NuGet cache (issue #127),
+where the restore of an SDK-style project puts `microsoft.netframework.referenceassemblies.<tfm>`
+when no targeting pack is installed, and else from the installed targeting pack on Windows
+(`Reference Assemblies\Microsoft\Framework\.NETFramework\v<Major.Minor[.Patch]>` under Program
+Files (x86), counted as installed when its `RedistList\FrameworkList.xml` exists, the way MSBuild
+counts it). The exact package (highest version, layout `build/.NETFramework/v<Major.Minor[.Patch]>/`
+plus its `Facades/`, no cross-TFM substitution; a lower package version serves when the highest
+lacks the target's folder) or the installed pack, which has the same layout, owns the whole set the way a base reference pack owns the corlib, only
 stronger: mscorlib is the corlib, the process-wide runtime set fills nothing beside it, and the
 modern shared frameworks the tree declares (WindowsDesktop via `UseWindowsForms`) are not layered
 either, because the net4x pack already carries their types and the skip is reported. The net461 to net471 packs ship no
 `Facades/netstandard.dll`, so the SDK's `Microsoft.NET.Build.Extensions` netstandard facades
 (or, without an SDK, the process-wide `netstandard` facade for that name alone) are added with a
-diagnostic, and a call into a netstandard2.0 library binds. Without the
-package the tree degrades to the process-wide set under a diagnostic naming the package and the
-runtime base actually used. netstandard, netcoreapp and undetectable targets keep the
+diagnostic, and a call into a netstandard2.0 library binds. Without
+either the tree degrades to the process-wide set under a diagnostic naming the package and the
+runtime base actually used. That diagnostic advises a restore only when an SDK-style project
+(a `TargetFramework` or `TargetFrameworks` element) targets the framework: a classic project
+restores no such package, so it is told to get the package into the NuGet cache instead, or on
+Windows to install the Developer Pack. netstandard, netcoreapp and undetectable targets keep the
 process-wide set too, now with a diagnostic naming that base instead of silence, and a net4x
 project on a tree whose root-wide base is something else is named in a diagnostic and in
 `Metadata.ProjectGuardTargetFrameworks` (one base per scan root; per-project bases would need

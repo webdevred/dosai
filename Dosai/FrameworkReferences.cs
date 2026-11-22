@@ -50,11 +50,13 @@ internal static class FrameworkReferences
     internal const string TreePacksSourcePrefix = "tree-reference-packs";
 
     /// <summary>
-    ///     Marks the diagnostic of a net4x target whose reference-assemblies package is missing
-    ///     from the NuGet cache: only there does the unresolved-call message advise a restore,
-    ///     because a package restore auto-fetches (an installed pack does not).
+    ///     Marks the diagnostic of a net4x target whose reference assemblies are neither in the
+    ///     NuGet cache nor installed. The unresolved-call message advises a restore for it unless
+    ///     <see cref="NetFrameworkRestoreCannotFetchMarker" /> is there too.
     /// </summary>
     internal const string NetFrameworkPackAbsentMarker = "reference assemblies (package Microsoft.NETFramework.ReferenceAssemblies.";
+
+    internal const string NetFrameworkRestoreCannotFetchMarker = "Restore does not fetch the package for a project without an SDK";
 
     private const string FrameworkNamesResource = "Dosai.framework-assemblies.txt";
 
@@ -277,14 +279,14 @@ internal static class FrameworkReferences
     }
 
     /// <summary>
-    ///     A net4x tree binds the .NET Framework reference assemblies from the NuGet cache
-    ///     (issue #127): restore auto-fetches the package the SDK compiles net4x against, so
-    ///     net48 source binds mscorlib 4.0.0.0 instead of .NET 11 metadata a net48 build would
+    ///     A net4x tree binds the .NET Framework reference assemblies the SDK compiles it against
+    ///     (issue #127), from the NuGet cache or else from an installed targeting pack, so net48
+    ///     source binds mscorlib 4.0.0.0 instead of .NET 11 metadata a net48 build would
     ///     reject. The pack owns the whole set - mscorlib is the corlib, and Dosai's own runtime
     ///     assemblies beside it redeclare types into a corlib the compilation does not have - so
     ///     the process-wide set fills nothing and is not layered. Modern shared frameworks the
     ///     tree declares (WindowsDesktop via UseWindowsForms) are not layered either: the net4x
-    ///     pack already carries their types. Without the package the tree degrades to the
+    ///     pack already carries their types. Without either the tree degrades to the
     ///     process-wide set under a diagnostic naming what is missing, never a failure.
     /// </summary>
     private static FrameworkReferenceSet ResolveForNetFrameworkTree(string root, string moniker, FrameworkVersion version, List<(string Name, string Evidence)> detected, FrameworkReferenceSet current)
@@ -299,18 +301,16 @@ internal static class FrameworkReferences
         var packageId = $"microsoft.netframework.referenceassemblies.{tfm}";
         var canonicalPackageId = $"Microsoft.NETFramework.ReferenceAssemblies.{tfm}";
         var versionText = VersionText(version);
-        var pack = ResolveNetFrameworkReferenceAssemblies(packageId, version, NuGetPackageRoots());
-        if (pack is null)
+        if (ResolveNetFrameworkReferenceDirectory(packageId, canonicalPackageId, version) is not { } referenceAssemblies)
         {
-            notes.Add(string.Create(CultureInfo.InvariantCulture,
-                $"No .NET Framework {versionText} reference assemblies (package {canonicalPackageId}) were found in the NuGet cache; the base framework references come from Dosai's own runtime ({current.Source}, .NET {Environment.Version.Major}), so APIs that differ between .NET Framework {versionText} and .NET {Environment.Version.Major} bind through a different base than the tree targets. Restoring the tree fetches the package."));
+            notes.Add(NetFrameworkReferenceAssembliesAbsentNote(root, moniker, canonicalPackageId, versionText, current));
             return new FrameworkReferenceSet(current.References, current.Source, JoinNotes(notes), current.Warnings);
         }
 
         var collector = new TreePackCollector(notes, TreeFrameworks.SourceAssemblyNames(root));
-        collector.AddDirectory(pack.Value.Directory, $"base framework .NET Framework {versionText} reference assemblies ({canonicalPackageId} {pack.Value.Version}, NuGet cache)", facadesDirectory: Path.Combine(pack.Value.Directory, "Facades"));
+        collector.AddDirectory(referenceAssemblies.Directory, $"base framework .NET Framework {versionText} reference assemblies ({referenceAssemblies.Origin})", facadesDirectory: Path.Combine(referenceAssemblies.Directory, "Facades"));
         notes.Add(string.Create(CultureInfo.InvariantCulture,
-            $"Base framework references for target '{moniker}' come from the .NET Framework {versionText} reference assemblies ({canonicalPackageId} {pack.Value.Version}, NuGet cache); the process-wide runtime set fills nothing beside them."));
+            $"Base framework references for target '{moniker}' come from the .NET Framework {versionText} reference assemblies ({referenceAssemblies.Origin}); the process-wide runtime set fills nothing beside them."));
         foreach (var framework in detected.Where(framework => !string.Equals(framework.Name, "Microsoft.NETCore.App", StringComparison.OrdinalIgnoreCase)).OrderBy(framework => framework.Name, StringComparer.Ordinal))
         {
             notes.Add($"{framework.Name} via {framework.Evidence} was not layered over the .NET Framework reference assemblies; the net4x reference assemblies already contain its types.");
@@ -325,7 +325,7 @@ internal static class FrameworkReferences
 
         if (collector.References.Count == 0 || collector.PackOrigins.Count == 0)
         {
-            // The package directory exists but holds no readable assembly: the set stays the
+            // The reference directory exists but holds no readable assembly: the set stays the
             // process-wide one under its own source name, with the notes saying why.
             return new FrameworkReferenceSet(current.References, current.Source, JoinNotes(notes), current.Warnings);
         }
@@ -336,6 +336,58 @@ internal static class FrameworkReferences
         DebugLog.Count($"tree framework reference packs ({root})", collector.PackOrigins.Count);
         DebugLog.Count("tree framework references from packs", collector.References.Count);
         return new FrameworkReferenceSet(collector.References, source, JoinNotes(notes), current.Warnings);
+    }
+
+    private static (string Directory, string Origin)? ResolveNetFrameworkReferenceDirectory(string packageId, string canonicalPackageId, FrameworkVersion version)
+    {
+        if (ResolveNetFrameworkReferenceAssemblies(packageId, version, NuGetPackageRoots()) is { } package)
+        {
+            return (package.Directory, $"{canonicalPackageId} {package.Version}, NuGet cache");
+        }
+
+        return ResolveInstalledNetFrameworkTargetingPack(version, NetFrameworkTargetingPackRoots()) is { } installed
+            ? (installed, $"installed targeting pack, {installed}")
+            : null;
+    }
+
+    private static string? ResolveInstalledNetFrameworkTargetingPack(FrameworkVersion version, IEnumerable<string> targetingPackRoots)
+    {
+        foreach (var root in targetingPackRoots)
+        {
+            var directory = Path.Combine(root, $"v{VersionText(version)}");
+            // MSBuild's GetReferenceAssemblyPaths counts a version as installed when its redist list exists.
+            if (File.Exists(Path.Combine(directory, "RedistList", "FrameworkList.xml")))
+            {
+                return directory;
+            }
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<string> NetFrameworkTargetingPackRoots()
+    {
+        if (TargetingPackRootsOverride.Value is { } overridden)
+        {
+            return overridden;
+        }
+
+        return OperatingSystem.IsWindows() && Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) is { Length: > 0 } programFiles32
+            ? [Path.Combine(programFiles32, "Reference Assemblies", "Microsoft", "Framework", ".NETFramework")]
+            : [];
+    }
+
+    private static string NetFrameworkReferenceAssembliesAbsentNote(string root, string moniker, string canonicalPackageId, string versionText, FrameworkReferenceSet current)
+    {
+        var isTargetingPackLookedFor = NetFrameworkTargetingPackRoots().Any();
+        var notInstalled = isTargetingPackLookedFor ? $", and no .NET Framework {versionText} targeting pack is installed" : "";
+        var developerPack = isTargetingPackLookedFor ? $"install the .NET Framework {versionText} Developer Pack, or " : "";
+        // Only the .NET SDK adds the reference-assemblies package to a restore.
+        var remedy = TargetFrameworkDetection.IsTargetedBySdkStyleProject(root, moniker)
+            ? "Restoring the tree fetches the package."
+            : $"{NetFrameworkRestoreCannotFetchMarker}; {developerPack}restore an SDK-style project that targets {MonikerOf(moniker)} to put the package in the NuGet cache.";
+        return string.Create(CultureInfo.InvariantCulture,
+            $"No .NET Framework {versionText} reference assemblies (package {canonicalPackageId}) were found in the NuGet cache{notInstalled}; the base framework references come from Dosai's own runtime ({current.Source}, .NET {Environment.Version.Major}), so APIs that differ between .NET Framework {versionText} and .NET {Environment.Version.Major} bind through a different base than the tree targets. {remedy}");
     }
 
     /// <summary>
@@ -764,6 +816,15 @@ internal static class FrameworkReferences
         var previous = NuGetRootOverride.Value;
         NuGetRootOverride.Value = root;
         return new Restore(() => NuGetRootOverride.Value = previous);
+    }
+
+    private static readonly AsyncLocal<string[]?> TargetingPackRootsOverride = new();
+
+    internal static IDisposable OverrideTargetingPackRootsForTesting(params string[] roots)
+    {
+        var previous = TargetingPackRootsOverride.Value;
+        TargetingPackRootsOverride.Value = roots;
+        return new Restore(() => TargetingPackRootsOverride.Value = previous);
     }
 
     /// <summary>

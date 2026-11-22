@@ -69,6 +69,19 @@ public static class Probe
 </Project>
 """;
 
+    private static string ClassicCsproj(string targetFrameworkVersion) => $"""
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFrameworkVersion>{targetFrameworkVersion}</TargetFrameworkVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Probe.cs" />
+  </ItemGroup>
+</Project>
+""";
+
     /// <summary>The runtime's install root, the way the reference packs are laid out under it.</summary>
     private static string DotnetRootOrSkip()
     {
@@ -171,13 +184,14 @@ public static class Probe
         Write(fixture.Path, "legacy.csproj", Csproj("net48"));
         Write(fixture.Path, "Probe.cs", ProbeSource);
         using (FrameworkReferences.OverrideNuGetRootForTesting(System.IO.Path.Combine(fixture.Path, "empty-cache")))
+        using (FrameworkReferences.OverrideTargetingPackRootsForTesting(System.IO.Path.Combine(fixture.Path, "no-targeting-pack")))
         {
             var tree = FrameworkReferences.ForTree(fixture.Path);
             Assert.Equal(FrameworkReferences.Current.References, tree.References);
             Assert.Equal(FrameworkReferences.Current.Source, tree.Source);
             Assert.NotNull(tree.Diagnostic);
             Assert.StartsWith(
-                "No .NET Framework 4.8 reference assemblies (package Microsoft.NETFramework.ReferenceAssemblies.net48) were found in the NuGet cache; the base framework references come from Dosai's own runtime (",
+                "No .NET Framework 4.8 reference assemblies (package Microsoft.NETFramework.ReferenceAssemblies.net48) were found in the NuGet cache, and no .NET Framework 4.8 targeting pack is installed; the base framework references come from Dosai's own runtime (",
                 tree.Diagnostic, StringComparison.Ordinal);
             Assert.EndsWith(
                 string.Create(System.Globalization.CultureInfo.InvariantCulture, $"), so APIs that differ between .NET Framework 4.8 and .NET {Environment.Version.Major} bind through a different base than the tree targets. Restoring the tree fetches the package."),
@@ -187,6 +201,72 @@ public static class Probe
             // an installed-pack problem (the restore advice is legitimate only here).
             Assert.DoesNotContain("No .NET framework metadata references", tree.Diagnostic, StringComparison.Ordinal);
             Assert.DoesNotContain("No reference pack", tree.Diagnostic, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Net48ClassicProject_WithoutReferenceAssemblies_IsNotToldThatARestoreFetchesThem()
+    {
+        using var fixture = new TempDir();
+        Write(fixture.Path, "legacy.csproj", ClassicCsproj("v4.8"));
+        Write(fixture.Path, "Probe.cs", ProbeSource);
+        using (FrameworkReferences.OverrideNuGetRootForTesting(System.IO.Path.Combine(fixture.Path, "empty-cache")))
+        using (FrameworkReferences.OverrideTargetingPackRootsForTesting(System.IO.Path.Combine(fixture.Path, "no-targeting-pack")))
+        {
+            var tree = FrameworkReferences.ForTree(fixture.Path);
+            Assert.Equal(FrameworkReferences.Current.Source, tree.Source);
+            Assert.NotNull(tree.Diagnostic);
+            Assert.StartsWith(
+                "No .NET Framework 4.8 reference assemblies (package Microsoft.NETFramework.ReferenceAssemblies.net48) were found in the NuGet cache, and no .NET Framework 4.8 targeting pack is installed; the base framework references come from Dosai's own runtime (",
+                tree.Diagnostic, StringComparison.Ordinal);
+            Assert.EndsWith(
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"), so APIs that differ between .NET Framework 4.8 and .NET {Environment.Version.Major} bind through a different base than the tree targets. Restore does not fetch the package for a project without an SDK; install the .NET Framework 4.8 Developer Pack, or restore an SDK-style project that targets net48 to put the package in the NuGet cache."),
+                tree.Diagnostic, StringComparison.Ordinal);
+
+            Assert.Equal(
+                "Semantic binding failed for 3 call sites: the .NET Framework reference assemblies are missing (see the framework-reference diagnostic); a restore does not fetch them for a project without an SDK.",
+                Depscan.Dosai.UnresolvedCallDiagnostic(3, tree));
+        }
+    }
+
+    [Fact]
+    public void Net48ClassicProject_WhereNoTargetingPackIsLookedFor_IsToldOnlyTheNuGetCacheRoute()
+    {
+        using var fixture = new TempDir();
+        Write(fixture.Path, "legacy.csproj", ClassicCsproj("v4.8"));
+        Write(fixture.Path, "Probe.cs", ProbeSource);
+        using (FrameworkReferences.OverrideNuGetRootForTesting(System.IO.Path.Combine(fixture.Path, "empty-cache")))
+        using (FrameworkReferences.OverrideTargetingPackRootsForTesting())
+        {
+            var tree = FrameworkReferences.ForTree(fixture.Path);
+            Assert.NotNull(tree.Diagnostic);
+            Assert.StartsWith(
+                "No .NET Framework 4.8 reference assemblies (package Microsoft.NETFramework.ReferenceAssemblies.net48) were found in the NuGet cache; the base framework references come from Dosai's own runtime (",
+                tree.Diagnostic, StringComparison.Ordinal);
+            Assert.EndsWith(
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"), so APIs that differ between .NET Framework 4.8 and .NET {Environment.Version.Major} bind through a different base than the tree targets. Restore does not fetch the package for a project without an SDK; restore an SDK-style project that targets net48 to put the package in the NuGet cache."),
+                tree.Diagnostic, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Net48Tree_TargetingPackVersionWithoutARedistList_IsNotTakenAsInstalled()
+    {
+        using var fixture = new TempDir();
+        Write(fixture.Path, "legacy.csproj", Csproj("net48"));
+        Write(fixture.Path, "Probe.cs", ProbeSource);
+        using var targetingPack = new TempDir();
+        var version = System.IO.Path.Combine(targetingPack.Path, "v4.8");
+        Directory.CreateDirectory(version);
+        File.Copy(typeof(FrameworkReferences).Assembly.Location, System.IO.Path.Combine(version, "Dosai.dll"));
+        using (FrameworkReferences.OverrideNuGetRootForTesting(System.IO.Path.Combine(fixture.Path, "empty-cache")))
+        using (FrameworkReferences.OverrideTargetingPackRootsForTesting(targetingPack.Path))
+        {
+            var tree = FrameworkReferences.ForTree(fixture.Path);
+            Assert.Equal(FrameworkReferences.Current.Source, tree.Source);
+            Assert.StartsWith(
+                "No .NET Framework 4.8 reference assemblies (package Microsoft.NETFramework.ReferenceAssemblies.net48) were found in the NuGet cache, and no .NET Framework 4.8 targeting pack is installed;",
+                tree.Diagnostic, StringComparison.Ordinal);
         }
     }
 
@@ -304,6 +384,30 @@ public static class Probe
         Assert.Equal(
             $"Base framework references for target 'net48' come from the .NET Framework 4.8 reference assemblies (Microsoft.NETFramework.ReferenceAssemblies.net48 {cache!.Value.Version}, NuGet cache); the process-wide runtime set fills nothing beside them.",
             note);
+    }
+
+    [SkippableFact]
+    public void Methods_Net48Tree_BindsAnInstalledTargetingPackWhenTheCacheLacksThePackage()
+    {
+        var cache = FrameworkReferences.ResolveNetFrameworkReferenceAssemblies(
+            "microsoft.netframework.referenceassemblies.net48", new FrameworkPreprocessorDefines.FrameworkVersion(4, 8, 0), [NuGetCache()]);
+        Skip.If(cache is null, "microsoft.netframework.referenceassemblies.net48 is not in the NuGet cache (dotnet restore of a net48 project fetches it)");
+        // The package's build/.NETFramework directory has the installed targeting pack's layout:
+        // v4.8 with Facades and RedistList/FrameworkList.xml.
+        var targetingPackRoot = System.IO.Path.GetDirectoryName(cache!.Value.Directory)!;
+        using var fixture = new TempDir();
+        Write(fixture.Path, "legacy.csproj", Csproj("net48"));
+        Write(fixture.Path, "Probe.cs", ProbeSource);
+        using (FrameworkReferences.OverrideNuGetRootForTesting(System.IO.Path.Combine(fixture.Path, "empty-cache")))
+        using (FrameworkReferences.OverrideTargetingPackRootsForTesting(targetingPackRoot))
+        {
+            var result = Depscan.Dosai.GetMethodsSlice(fixture.Path);
+            Assert.NotEmpty(BindingAssemblies(result));
+            Assert.All(BindingAssemblies(result), binding => Assert.Equal("mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", binding.Assembly));
+            Assert.Equal(
+                $"Base framework references for target 'net48' come from the .NET Framework 4.8 reference assemblies (installed targeting pack, {cache.Value.Directory}); the process-wide runtime set fills nothing beside them.",
+                SingleBaseNote(result));
+        }
     }
 
     [Fact]

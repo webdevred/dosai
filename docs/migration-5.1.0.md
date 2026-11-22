@@ -761,9 +761,10 @@ case; both now follow the compiler. Union declarations classify as before.
 Every command's `Diagnostics` gain one base-naming line naming where the base framework
 references came from, in five shapes: an exact-major pack ("Base framework references for target
 'net10.0' come from the Microsoft.NETCore.App 10.0.15 reference pack (exact major)"), Dosai's own
-runtime on a same-major target, the .NET Framework reference assemblies of a net4x tree, a
-net4x tree whose reference-assemblies package the NuGet cache lacks (the one framework
-diagnostic whose fix is a restore, because restore auto-fetches the package), and the
+runtime on a same-major target, the .NET Framework reference assemblies of a net4x tree (from
+the NuGet cache or an installed targeting pack), a net4x tree that has neither (whose fix is a
+restore when an SDK-style project targets it, and the NuGet cache, or on Windows the Developer
+Pack, when only classic projects do, because only the .NET SDK restores the package), and the
 netstandard/netcoreapp/undetectable shapes that keep the process-wide set. A tree holding a
 net4x project beside a root-wide modern target gets one extra line naming those projects and
 pointing at `Metadata.ProjectGuardTargetFrameworks`.
@@ -771,12 +772,14 @@ pointing at `Metadata.ProjectGuardTargetFrameworks`.
 The binding itself changes where it was silently wrong: a tree whose target is a modern .NET
 major below Dosai's own runtime now binds through the matching reference pack (or the nearest
 major, with a note) whether or not it declares a second shared framework, and a net4x tree binds
-the .NET Framework reference assemblies from the NuGet cache when restore fetched them. Assembly
+the .NET Framework reference assemblies from the NuGet cache when restore fetched them, or from
+the installed targeting pack on Windows. Assembly
 strings a consumer may have pinned change accordingly: `System.Private.CoreLib, Version=11.0.0.0`
 for a net10.0 tree becomes `System.Runtime, Version=10.0.0.0`, and a net48 tree binds
 `mscorlib, Version=4.0.0.0` (the pack's facades forward there and Roslyn reports the defining
 assembly). The unresolved-call diagnostic selects a restore-advice branch for the missing net4x
-package; every other branch keeps its wording.
+package when an SDK-style project targets it, and a branch saying a restore does not fetch it
+when only classic projects do; every other branch keeps its wording.
 
 ## The weak-hash rules read the algorithm argument of the one-shot hash APIs (issue #134, behavioral)
 
