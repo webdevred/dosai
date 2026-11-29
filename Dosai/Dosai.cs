@@ -2894,7 +2894,7 @@ public static class Dosai
         // project.assets.json name the package DLLs inside the NuGet cache, so semantic
         // binding no longer depends on bin/ output. Cache references load from bytes so the
         // shared packages folder is never locked for the process lifetime.
-        foreach (var cacheAssembly in NuGetRestoreCache.GetReferencePaths(path))
+        foreach (var cacheAssembly in NuGetRestoreCache.GetReferencePathsFor(path, frameworkReferences))
         {
             if (TreeFrameworks.IsBuiltFromSource(path, cacheAssembly))
             {

@@ -771,7 +771,10 @@ pointing at `Metadata.ProjectGuardTargetFrameworks`.
 The binding itself changes where it was silently wrong: a tree whose target is a modern .NET
 major below Dosai's own runtime now binds through the matching reference pack (or the nearest
 major, with a note) whether or not it declares a second shared framework, and a net4x tree binds
-the .NET Framework reference assemblies from the NuGet cache when restore fetched them. Assembly
+the .NET Framework reference assemblies from the NuGet cache when restore fetched them. A tree
+whose representative target is netstandard2.0 or earlier beside a net4x project now binds the
+reference assemblies of its highest net4x target. A netstandard2.1 one keeps the process-wide set
+because .NET Framework does not implement it. Assembly
 strings a consumer may have pinned change accordingly: `System.Private.CoreLib, Version=11.0.0.0`
 for a net10.0 tree becomes `System.Runtime, Version=10.0.0.0`, and a net48 tree binds
 `mscorlib, Version=4.0.0.0` (the pack's facades forward there and Roslyn reports the defining

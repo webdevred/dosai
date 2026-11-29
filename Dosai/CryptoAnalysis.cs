@@ -1687,7 +1687,7 @@ public static class CryptoAnalyzer
         }
         // Restored-but-unbuilt trees: resolve the same package assemblies the compiler would
         // reference from the NuGet cache, unpinned from bytes (shared folder, never locked).
-        foreach (var cacheAssembly in NuGetRestoreCache.GetReferencePaths(path).Where(cacheAssembly => !TreeFrameworks.IsBuiltFromSource(path, cacheAssembly)))
+        foreach (var cacheAssembly in NuGetRestoreCache.GetReferencePathsFor(path, frameworkReferences).Where(cacheAssembly => !TreeFrameworks.IsBuiltFromSource(path, cacheAssembly)))
         {
             references.AddRestoreCache(cacheAssembly, NuGetRestoreCache.TryCreateUnpinnedReference);
         }

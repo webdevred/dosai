@@ -81,6 +81,88 @@ public static class NuGetRestoreCache
             .ToList();
     }
 
+    /// <summary>
+    ///     The package assemblies a compilation against <paramref name="framework" /> references. On a
+    ///     .NET Framework base an asset from a netstandard folder becomes the one an SDK build for that
+    ///     framework takes from the same package: the nearest net4x folder of the same ref or lib
+    ///     group at or below the base, where a <c>_._</c> marker means the framework supplies it. The
+    ///     netstandard copy of a type the framework also defines makes every call into it ambiguous.
+    /// </summary>
+    internal static IReadOnlyList<string> GetReferencePathsFor(string? root, FrameworkReferenceSet framework)
+    {
+        var paths = GetReferencePaths(root);
+        if (framework.NetFrameworkBase is not { } target)
+        {
+            return paths;
+        }
+
+        var selected = new List<string>(paths.Count);
+        var changed = 0;
+        foreach (var path in paths)
+        {
+            var asset = NetFrameworkCompileAsset(path, target);
+            if (!string.Equals(asset, path, StringComparison.Ordinal))
+            {
+                changed++;
+            }
+
+            if (asset is not null)
+            {
+                selected.Add(asset);
+            }
+        }
+
+        DebugLog.Count("restore assets taken from a net4x folder or left to the framework", changed);
+        return selected;
+    }
+
+    private static string? NetFrameworkCompileAsset(string assetPath, FrameworkPreprocessorDefines.FrameworkVersion target)
+    {
+        var folder = Path.GetDirectoryName(assetPath);
+        var group = folder is null ? null : Path.GetDirectoryName(folder);
+        if (folder is null || group is null || !Path.GetFileName(folder).StartsWith("netstandard", StringComparison.OrdinalIgnoreCase))
+        {
+            return assetPath;
+        }
+
+        string[] candidates;
+        try
+        {
+            candidates = Directory.GetDirectories(group);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return assetPath;
+        }
+
+        Array.Sort(candidates, StringComparer.Ordinal);
+        string? best = null;
+        FrameworkPreprocessorDefines.FrameworkVersion bestVersion = default;
+        foreach (var candidate in candidates)
+        {
+            if (FrameworkReferences.ClassifyTargetForReferencePacks(Path.GetFileName(candidate), out var version) == FrameworkReferences.ReferencePackTargetFamily.NetFramework
+                && version.CompareTo(target) <= 0
+                && (best is null || version.CompareTo(bestVersion) > 0))
+            {
+                best = candidate;
+                bestVersion = version;
+            }
+        }
+
+        if (best is null)
+        {
+            return assetPath;
+        }
+
+        var replacement = Path.Combine(best, Path.GetFileName(assetPath));
+        if (File.Exists(replacement))
+        {
+            return replacement;
+        }
+
+        return File.Exists(Path.Combine(best, "_._")) ? null : assetPath;
+    }
+
     public static NuGetRestoreSummary GetSummary(string? root) => ResolveRoot(root).Summary;
 
     /// <summary>One-line restore-output diagnostics for the root (empty when nothing was found).</summary>

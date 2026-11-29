@@ -372,6 +372,59 @@ public static class Probe
         Assert.Equal("1.0.3", found!.Value.Version);
     }
 
+    private static string Net48PackageVersionOrSkip()
+    {
+        var cache = FrameworkReferences.ResolveNetFrameworkReferenceAssemblies(
+            "microsoft.netframework.referenceassemblies.net48", new FrameworkPreprocessorDefines.FrameworkVersion(4, 8, 0), [NuGetCache()]);
+        Skip.If(cache is null, "microsoft.netframework.referenceassemblies.net48 is not in the NuGet cache (dotnet restore of a net48 project fetches it)");
+        return cache!.Value.Version;
+    }
+
+    private static void WriteNet48AppBesideLibrary(string root, string libraryTargetFramework)
+    {
+        var app = System.IO.Path.Combine(root, "app");
+        Write(app, "app.csproj", Csproj("net48"));
+        Write(app, "Probe.cs", ProbeSource.Replace("namespace BindingProbe;", "namespace LegacyApp;", StringComparison.Ordinal));
+        Write(System.IO.Path.Combine(app, "obj"), "project.assets.json", """
+{"version": 3, "targets": {"net48": {}}, "libraries": {"Microsoft.NETFramework.ReferenceAssemblies.net48/1.0.3": {"type": "package"}}, "project": {"version": "1.0.0", "restore": {"projectUniqueName": "app", "projectName": "app", "projectPath": "app.csproj", "frameworks": {"net48": {"targetAlias": "net48"}}}}}
+""");
+        var library = System.IO.Path.Combine(root, "lib");
+        Write(library, "lib.csproj", Csproj(libraryTargetFramework));
+        Write(library, "Probe.cs", ProbeSource);
+    }
+
+    [SkippableFact]
+    public void Methods_NetStandard20BesideNet4xProjects_BindsAgainstTheHighestNet4xTarget()
+    {
+        var packageVersion = Net48PackageVersionOrSkip();
+        using var fixture = new TempDir();
+        WriteNet48AppBesideLibrary(fixture.Path, "netstandard2.0");
+        Write(System.IO.Path.Combine(fixture.Path, "addin"), "addin.csproj", Csproj("net462"));
+
+        var result = Depscan.Dosai.GetMethodsSlice(fixture.Path);
+        Assert.Equal(2, BindingAssemblies(result).Select(binding => binding.Called).Count(called => called.Contains("StringBuilder.Append", StringComparison.Ordinal)));
+        Assert.All(BindingAssemblies(result), binding => Assert.Equal("mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", binding.Assembly));
+        Assert.Equal(
+            $"Base framework references for target 'net48' come from the .NET Framework 4.8 reference assemblies (Microsoft.NETFramework.ReferenceAssemblies.net48 {packageVersion}, NuGet cache); the process-wide runtime set fills nothing beside them.",
+            SingleBaseNote(result));
+        Assert.Equal("netstandard2.0", result.Metadata?.GuardTargetFramework);
+    }
+
+    [SkippableFact]
+    public void Methods_Net48BesideNetStandard21_KeepsTheRuntimeBase()
+    {
+        Net48PackageVersionOrSkip();
+        using var fixture = new TempDir();
+        WriteNet48AppBesideLibrary(fixture.Path, "netstandard2.1");
+
+        var result = Depscan.Dosai.GetMethodsSlice(fixture.Path);
+        Assert.NotEmpty(BindingAssemblies(result));
+        Assert.All(BindingAssemblies(result), binding => Assert.Contains("Version=11.0.0.0", binding.Assembly, StringComparison.Ordinal));
+        Assert.Equal(
+            string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The tree's representative target 'netstandard2.1' has no reference pack; the base framework references come from Dosai's own runtime ({FrameworkReferences.Current.Source}, .NET {Environment.Version.Major}). | Base framework references follow the root's representative target 'netstandard2.1'; 1 net4x project targeting net48 binds against that base too (Metadata.ProjectGuardTargetFrameworks lists every project's target)."),
+            SingleBaseNote(result));
+    }
+
     [SkippableFact]
     public void Methods_Net462Tree_GetsNetStandardBecauseThePackHasNone()
     {

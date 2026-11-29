@@ -91,7 +91,10 @@ either, because the net4x pack already carries their types and the skip is repor
 (or, without an SDK, the process-wide `netstandard` facade for that name alone) are added with a
 diagnostic, and a call into a netstandard2.0 library binds. Without the
 package the tree degrades to the process-wide set under a diagnostic naming the package and the
-runtime base actually used. netstandard, netcoreapp and undetectable targets keep the
+runtime base actually used. A tree whose representative target is netstandard2.0 or earlier
+and that holds a net4x project binds the reference assemblies of its highest net4x target the
+same way, since .NET Framework implements .NET Standard up to 2.0. Other netstandard targets,
+netcoreapp and undetectable targets keep the
 process-wide set too, now with a diagnostic naming that base instead of silence, and a net4x
 project on a tree whose root-wide base is something else is named in a diagnostic and in
 `Metadata.ProjectGuardTargetFrameworks` (one base per scan root; per-project bases would need

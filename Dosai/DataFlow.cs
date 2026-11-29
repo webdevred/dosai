@@ -1755,7 +1755,7 @@ public static partial class DataFlowAnalyzer
         // Restored-but-unbuilt trees: the NuGet cache carries the same assemblies the compiler
         // would reference (project.assets.json packageFolders + compile entries), unpinned from
         // bytes so the shared packages folder is never locked.
-        foreach (var cacheAssembly in NuGetRestoreCache.GetReferencePaths(path).Where(cacheAssembly => !TreeFrameworks.IsBuiltFromSource(path, cacheAssembly)))
+        foreach (var cacheAssembly in NuGetRestoreCache.GetReferencePathsFor(path, frameworkReferences).Where(cacheAssembly => !TreeFrameworks.IsBuiltFromSource(path, cacheAssembly)))
         {
             references.AddRestoreCache(cacheAssembly, NuGetRestoreCache.TryCreateUnpinnedReference);
         }

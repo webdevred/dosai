@@ -152,13 +152,15 @@ internal static class FrameworkReferences
         var notes = new List<string>();
 
         var detected = TreeFrameworks.Detect(root);
-        var moniker = FrameworkPreprocessorDefines.TrySelectRepresentative(TargetFrameworkDetection.Detect(root), out var representative)
-            ? representative
+        var targetFrameworks = TargetFrameworkDetection.Detect(root);
+        var moniker = FrameworkPreprocessorDefines.TrySelectRepresentative(targetFrameworks, out var representative)
+            ? NetFrameworkTargetImplementing(representative, targetFrameworks) ?? representative
             : null;
         // The base follows the family of the tree's representative target (issue #127), whether
         // or not the tree declares a second shared framework: modern .NET resolves a
         // Microsoft.NETCore.App pack, net4x the .NET Framework reference assemblies, and
-        // netstandard, netcoreapp and undetectable targets have no reference pack.
+        // netstandard, netcoreapp and undetectable targets have no reference pack unless a
+        // net4x target in the tree implements the netstandard one.
         var family = ClassifyTargetForReferencePacks(moniker, out var version);
         if (family == ReferencePackTargetFamily.NetFramework)
         {
@@ -335,7 +337,7 @@ internal static class FrameworkReferences
         var source = $"{TreePacksSourcePrefix}[{string.Join(",", collector.PackOrigins)}]";
         DebugLog.Count($"tree framework reference packs ({root})", collector.PackOrigins.Count);
         DebugLog.Count("tree framework references from packs", collector.References.Count);
-        return new FrameworkReferenceSet(collector.References, source, JoinNotes(notes), current.Warnings);
+        return new FrameworkReferenceSet(collector.References, source, JoinNotes(notes), current.Warnings) { NetFrameworkBase = version };
     }
 
     /// <summary>
@@ -408,6 +410,32 @@ internal static class FrameworkReferences
 
         var distinct = builtFromSource.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToList();
         notes.Add($"{distinct.Count} framework pack assembl{(distinct.Count == 1 ? "y was" : "ies were")} left out because the tree builds {(distinct.Count == 1 ? "it" : "them")} from source ({string.Join(", ", distinct.Take(10))}{(distinct.Count > 10 ? ", ..." : string.Empty)}): a metadata copy beside the source makes their extension methods ambiguous.");
+    }
+
+    /// <summary>.NET Framework implements .NET Standard up to 2.0 and no later version.</summary>
+    private static string? NetFrameworkTargetImplementing(string representative, IEnumerable<string> targetFrameworks)
+    {
+        var normalized = MonikerOf(representative);
+        if (!normalized.StartsWith("netstandard", StringComparison.Ordinal)
+            || !FrameworkPreprocessorDefines.TryParseVersion(normalized["netstandard".Length..], out var standard)
+            || standard.CompareTo(new FrameworkPreprocessorDefines.FrameworkVersion(2, 0, 0)) > 0)
+        {
+            return null;
+        }
+
+        string? best = null;
+        FrameworkPreprocessorDefines.FrameworkVersion bestVersion = default;
+        foreach (var targetFramework in targetFrameworks)
+        {
+            if (ClassifyTargetForReferencePacks(targetFramework, out var version) == ReferencePackTargetFamily.NetFramework
+                && (best is null || version.CompareTo(bestVersion) > 0))
+            {
+                best = targetFramework;
+                bestVersion = version;
+            }
+        }
+
+        return best;
     }
 
     /// <summary>
@@ -1170,4 +1198,8 @@ internal sealed record FrameworkReferenceSet(
     IReadOnlyList<(string Key, PortableExecutableReference Reference)> References,
     string Source,
     string? Diagnostic,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings)
+{
+    /// <summary>The .NET Framework version whose reference assemblies own the set; null for any other base.</summary>
+    public FrameworkPreprocessorDefines.FrameworkVersion? NetFrameworkBase { get; init; }
+}
