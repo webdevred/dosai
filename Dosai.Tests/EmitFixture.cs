@@ -16,6 +16,10 @@ internal static class EmitFixture
         Compile(Path.Combine(outputDirectory, $"{assemblyName}.dll"), assemblyName, [(document, source)], referencePaths,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, deterministic: true));
 
+    public static string EmitHost(string outputDirectory, string assemblyName, string source, string document, params string[] referencePaths) =>
+        Compile(Path.Combine(outputDirectory, $"{assemblyName}.dll"), assemblyName, [(document, source)], referencePaths,
+            new CSharpCompilationOptions(OutputKind.ConsoleApplication, deterministic: true));
+
     /// <summary>
     ///     Compiles C# source trees into the build of an application at <paramref name="dllPath" />,
     ///     with its portable PDB beside it, and returns that path: a Release console application,
