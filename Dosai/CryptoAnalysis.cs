@@ -1662,26 +1662,35 @@ public static partial class CryptoAnalyzer
         (method.GetDllImportData() is not null ||
          method.GetAttributes().Any(attribute => attribute.AttributeClass is { Name: "LibraryImportAttribute", ContainingNamespace: { Name: "InteropServices", ContainingNamespace: { Name: "Runtime", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } } }));
 
-    /// <summary>Whether a symbol is a member declared outside the analyzed tree (metadata) whose signature takes or returns a crypto framework type, such as <c>X509Certificate2</c>: it is a use of that type however the member is named. A plain outside member whose name alone carries a crypto word does not qualify (issue #182).</summary>
-    private static bool IsOutsideMemberWithCryptoSignature(ISymbol symbol)
+    private static string? OutsideMemberCryptoSignatureType(ISymbol symbol)
     {
         if (symbol is not IMethodSymbol method || method.Locations.Any(location => location.IsInSource))
         {
-            return false;
+            return null;
         }
 
-        return IsCryptoSignatureType(method.ReturnType) || method.Parameters.Any(parameter => IsCryptoSignatureType(parameter.Type));
+        var cryptoType = method.Parameters
+            .Select(parameter => parameter.Type)
+            .Append(method.ReturnType)
+            .Select(ElementTypeOf)
+            .FirstOrDefault(IsCryptoSignatureType);
+        return cryptoType is null ? null : Normalize(cryptoType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
     }
 
-    private static bool IsCryptoSignatureType(ITypeSymbol type)
+    private static ITypeSymbol ElementTypeOf(ITypeSymbol type)
     {
         while (type is IArrayTypeSymbol array)
         {
             type = array.ElementType;
         }
 
-        return type.TypeKind != TypeKind.Error && IsCryptoFrameworkType(type);
+        return type;
     }
+
+    private static bool IsCryptoSignatureType(ITypeSymbol type) =>
+        type.TypeKind != TypeKind.Error &&
+        type is not { Name: "Random", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } &&
+        IsCryptoFrameworkType(type);
 
     /// <summary>Whether a namespace name is <paramref name="ns" /> or inside it, on a segment boundary.</summary>
     private static bool IsNamespaceOrInside(string nsName, string ns) =>
@@ -1717,10 +1726,11 @@ public static partial class CryptoAnalyzer
             containingType.TypeKind != TypeKind.Error &&
             !HasCryptoFrameworkPrefix(symbol) &&
             !IsCryptoFrameworkType(containingType) &&
-            !IsNativeImport(boundSymbol) &&
-            !IsOutsideMemberWithCryptoSignature(boundSymbol))
+            !IsNativeImport(boundSymbol))
         {
-            return null;
+            return OutsideMemberCryptoSignatureType(boundSymbol) is { } signatureType
+                ? ClassifyCryptoSymbol(null, signatureType, code, source)
+                : null;
         }
 
         var symbolText = symbol;

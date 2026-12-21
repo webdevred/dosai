@@ -26,6 +26,13 @@ public sealed class CryptoNativeAndOutsideMemberTests
             public static class Sampler
             {
                 public static int RandomMode(int mode) => mode;
+
+                public static int Shuffle(System.Random generator) => generator.Next();
+            }
+
+            public static class Padding
+            {
+                public static int PickRandom(System.Security.Cryptography.PaddingMode mode) => (int)mode;
             }
         }
         """;
@@ -58,6 +65,9 @@ public sealed class CryptoNativeAndOutsideMemberTests
                     var cert = new X509Certificate2("server.pfx");
                     Console.WriteLine(Vendor.Certs.Load("keys", cert));
                     Console.WriteLine(Vendor.Sampler.RandomMode(3));
+                    Console.WriteLine(Vendor.Padding.PickRandom(System.Security.Cryptography.PaddingMode.PKCS7));
+                    var generator = new Random(1);
+                    Console.WriteLine(Vendor.Sampler.Shuffle(generator));
                 }
             }
         }
@@ -123,5 +133,30 @@ public sealed class CryptoNativeAndOutsideMemberTests
         Assert.DoesNotContain(result.Operations, operation => (operation.Symbol ?? "").Contains("RandomMode", StringComparison.Ordinal));
         Assert.DoesNotContain(result.Findings, finding => finding.RuleId == "DOSAI-CRYPTO-INSECURE-RNG" &&
             finding.Location.LineNumber == LineOf("Vendor.Sampler.RandomMode"));
+    }
+
+    [Fact]
+    public void Crypto_OutsideMemberNamedRandomTakingACryptoType_IsNoRandomNumberGenerator()
+    {
+        var result = Analyze();
+
+        Assert.Contains(result.Operations, operation =>
+            operation.Symbol == "Vendor.Certs.Load(string,System.Security.Cryptography.X509Certificates.X509Certificate2)");
+        Assert.DoesNotContain(result.Findings, finding => finding.RuleId == "DOSAI-CRYPTO-INSECURE-RNG" &&
+            finding.Location.LineNumber == LineOf("Vendor.Padding.PickRandom"));
+        Assert.DoesNotContain(result.Operations, operation => (operation.Symbol ?? "").Contains("PickRandom", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Crypto_OutsideMemberTakingARandom_IsNoRandomNumberGenerator()
+    {
+        var result = Analyze();
+
+        Assert.Contains(result.Operations, operation =>
+            operation.Symbol == "Vendor.Certs.Load(string,System.Security.Cryptography.X509Certificates.X509Certificate2)");
+        Assert.Contains(result.Findings, finding => finding.RuleId == "DOSAI-CRYPTO-INSECURE-RNG" &&
+            finding.Location.LineNumber == LineOf("var generator = new Random(1);"));
+        Assert.DoesNotContain(result.Findings, finding => finding.Location.LineNumber == LineOf("Vendor.Sampler.Shuffle"));
+        Assert.DoesNotContain(result.Operations, operation => (operation.Symbol ?? "").Contains("Shuffle", StringComparison.Ordinal));
     }
 }
