@@ -21,7 +21,7 @@ jobs:
             ref: '35aa8c502ff50f6aa9e964ea2e111af71d9239a9'
           - name: base
             ref: '0ab6cc36'
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
