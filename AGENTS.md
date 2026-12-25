@@ -16,23 +16,23 @@ dotnet test ./Dosai.sln
 
 ## Important source files
 
-| File                                           | Purpose                                                          |
-| ---------------------------------------------- | ---------------------------------------------------------------- |
-| `Dosai/Dosai.cs`                               | Main methods/source/callgraph extraction pipeline                |
-| `Dosai/DataFlow/DataFlow.cs`                   | Data-flow patterns, DTOs, Roslyn operation walker, slicing logic |
-| `Dosai/Reports/DataFlowExporter.cs`            | Mermaid/GraphML/GEXF data-flow export                            |
-| `Dosai/Reports/CallGraphExporter.cs`           | Mermaid/GraphML/GEXF call graph export                           |
-| `Dosai/Frameworks/ApiEndpoint.cs`              | API route and URL extraction                                     |
-| `Dosai/References/PackageUrlResolver.cs`       | NuGet PURL enrichment from assets/deps files                     |
-| `Dosai/Crypto/CryptoAnalysis.cs`               | Crypto assets, misuse, reachability, and CBOM evidence           |
-| `Dosai/DataFlow/DataFlowAssembly.cs`           | IL-based data-flow reconstruction for assembly-only inputs       |
-| `Dosai/CallGraph/AssemblyCallGraphAnalyzer.cs` | IL call graph, delegate targets, dispatch resolution             |
-| `Dosai/Source/LanguageFrontendAnalyzer.cs`     | F#, R, and VC++/C/C++ frontends                                  |
-| `Dosai/Reports/Transparency.cs`                | Derived review facts, agent context, reports, diffs              |
-| `Dosai/CommandLine.cs`                         | CLI commands and options                                         |
-| `Dosai.Tests/DosaiTests.cs`                    | Unit/integration tests                                           |
-| `Dosai/Source/CSharpSourceParser.cs`           | Single C# parse entry point and language-version policy          |
-| `Dosai/Source/UnionShapes.cs`                  | C# 15 union case types and union switch review checks            |
+| File                                            | Purpose                                                          |
+| ----------------------------------------------- | ---------------------------------------------------------------- |
+| `Dosai/Dosai.cs`                                | Main methods/source/callgraph extraction pipeline                |
+| `Dosai/DataFlow/DataFlow.cs`                    | Data-flow patterns, DTOs, Roslyn operation walker, slicing logic |
+| `Dosai/Reports/DataFlowExporter.cs`             | Mermaid/GraphML/GEXF data-flow export                            |
+| `Dosai/Reports/CallGraphExporter.cs`            | Mermaid/GraphML/GEXF call graph export                           |
+| `Dosai/Frameworks/ApiEndpoint.cs`               | API route and URL extraction                                     |
+| `Dosai/References/PackageUrlResolver.cs`        | NuGet PURL enrichment from assets/deps files                     |
+| `Dosai/Crypto/CryptoAnalysis.cs`                | Crypto assets, misuse, reachability, and CBOM evidence           |
+| `Dosai/DataFlow/DataFlowAssembly.cs`            | IL-based data-flow reconstruction for assembly-only inputs       |
+| `Dosai/CallGraphs/AssemblyCallGraphAnalyzer.cs` | IL call graph, delegate targets, dispatch resolution             |
+| `Dosai/Source/LanguageFrontendAnalyzer.cs`      | F#, R, and VC++/C/C++ frontends                                  |
+| `Dosai/Reports/Transparency.cs`                 | Derived review facts, agent context, reports, diffs              |
+| `Dosai/CommandLine.cs`                          | CLI commands and options                                         |
+| `Dosai.Tests/DosaiTests.cs`                     | Unit/integration tests                                           |
+| `Dosai/Source/CSharpSourceParser.cs`            | Single C# parse entry point and language-version policy          |
+| `Dosai/Source/UnionShapes.cs`                   | C# 15 union case types and union switch review checks            |
 
 ## Changing what a report says
 
