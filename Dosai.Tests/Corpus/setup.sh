@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Clones and builds the Dosai corpus test corpus at pinned commits.
-# Run once before executing CorpusTests; see README.md for what each app covers.
+# Run once before executing the corpus tests; see README.md for what each app covers.
 set -euo pipefail
 
 # DOSAI_CORPUS_DIR picks the corpus directory; unset, empty or blank means ~/sandbox/dosai-corpus.
@@ -68,6 +68,13 @@ clone_at_commit \
     74de8cad36e5d4a987b44f78eb4ef9f2d60592f1 \
     "${CORPUS_ROOT}/grpc-dotnet"
 dotnet build "${CORPUS_ROOT}/grpc-dotnet/src/Grpc.Net.Client/Grpc.Net.Client.csproj" -v quiet
+
+echo "==> btcpayserver (large net10.0 ASP.NET Core app, restored and not built)"
+clone_at_commit \
+    https://github.com/btcpayserver/btcpayserver \
+    decbf3ce8480df9040e2d4a51387199b7d1fef0e \
+    "${CORPUS_ROOT}/btcpayserver"
+dotnet restore "${CORPUS_ROOT}/btcpayserver/BTCPayServer/BTCPayServer.csproj" -v quiet -p:NuGetAudit=false
 
 echo "==> issue78-mailkit (issue #78 repro: a console app whose only package is MailKit, built into bin/)"
 ISSUE78="${CORPUS_ROOT}/issue78-mailkit"
