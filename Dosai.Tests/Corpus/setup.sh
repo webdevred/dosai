@@ -90,6 +90,29 @@ clone_at_commit \
     "${CORPUS_ROOT}/OpenAI-API-dotnet"
 dotnet build "${CORPUS_ROOT}/OpenAI-API-dotnet/OpenAI_API/OpenAI_API.csproj" -v quiet -p:NuGetAudit=false
 
+# DebugType: a project in the old format asks for a PDB that dosai cannot read when it is built on Windows.
+OLD_FORMAT_OPTIONS=(
+    -v quiet
+    -p:NuGetAudit=false
+    -p:DebugType=portable
+    "-p:DirectoryBuildTargetsPath=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/old-format.targets"
+)
+
+echo "==> superputty (net48 Windows Forms app in the old project format, with PackageReference)"
+clone_at_commit \
+    https://github.com/jimradford/superputty \
+    499bfe4754a25b27a378ed37b11618e2985e430a \
+    "${CORPUS_ROOT}/superputty"
+# The project names two files in another case than the repository does.
+SUPERPUTTY_UTILS="${CORPUS_ROOT}/superputty/SuperPutty/Utils"
+for name in RDP VNC; do
+    if [ ! -f "${SUPERPUTTY_UTILS}/${name}StartInfo.cs" ]; then
+        mv "${SUPERPUTTY_UTILS}/${name}Startinfo.cs" "${SUPERPUTTY_UTILS}/${name}StartInfo.cs"
+    fi
+done
+# PostBuildEvent: the project's own runs Windows commands.
+dotnet build "${CORPUS_ROOT}/superputty/SuperPutty/SuperPutty.csproj" "${OLD_FORMAT_OPTIONS[@]}" -p:PostBuildEvent=
+
 echo "==> issue78-mailkit (issue #78 repro: a console app whose only package is MailKit, built into bin/)"
 ISSUE78="${CORPUS_ROOT}/issue78-mailkit"
 mkdir -p "${ISSUE78}"

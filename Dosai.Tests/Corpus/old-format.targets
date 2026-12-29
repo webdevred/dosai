@@ -1,0 +1,24 @@
+<Project>
+  <!-- The .NET SDK restores the packages of a project in the old format and does not reference them, and only
+       Windows can have the .NET Framework reference assemblies installed. setup.sh passes this file as
+       DirectoryBuildTargetsPath, so nothing is written into the scanned tree. -->
+  <PropertyGroup Condition="'$(UsingMicrosoftNETSdk)' != 'true'">
+    <GenerateResourceUsePreserializedResources>true</GenerateResourceUsePreserializedResources>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(UsingMicrosoftNETSdk)' != 'true'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" />
+    <PackageReference Include="System.Resources.Extensions" Version="8.0.0" />
+    <Reference Include="$(NuGetPackageRoot)/system.resources.extensions/8.0.0/lib/net462/System.Resources.Extensions.dll" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'SuperPutty'">
+    <Reference Include="$(NuGetPackageRoot)/bouncycastle.cryptography/2.7.0/lib/net461/BouncyCastle.Cryptography.dll" />
+    <Reference Include="$(NuGetPackageRoot)/dockpanelsuite/3.1.0/lib/net40/WeifenLuo.WinFormsUI.Docking.dll" />
+    <Reference Include="$(NuGetPackageRoot)/dockpanelsuite.themevs2005/3.1.0/lib/net40/WeifenLuo.WinFormsUI.Docking.ThemeVS2005.dll" />
+    <Reference Include="$(NuGetPackageRoot)/log4net/3.6.0/lib/net462/log4net.dll" />
+    <Reference Include="$(NuGetPackageRoot)/microsoft.bcl.asyncinterfaces/8.0.0/lib/net462/Microsoft.Bcl.AsyncInterfaces.dll" />
+    <Reference Include="$(NuGetPackageRoot)/microsoft.extensions.logging.abstractions/8.0.3/lib/net462/Microsoft.Extensions.Logging.Abstractions.dll" />
+    <Reference Include="$(NuGetPackageRoot)/ssh.net/2026.0.1/lib/net462/Renci.SshNet.dll" />
+    <Reference Include="$(NuGetPackageRoot)/system.memory/4.6.3/lib/net462/System.Memory.dll" />
+    <Reference Include="$(NuGetPackageRoot)/system.threading.tasks.extensions/4.5.4/lib/net461/System.Threading.Tasks.Extensions.dll" />
+  </ItemGroup>
+</Project>

@@ -16,6 +16,20 @@ public class CorpusTargetFrameworkTests
     }
 
     [SkippableFact]
+    public void OldFormatNet48Project_BindsItsFrameworkAndPackages()
+    {
+        var path = CorpusLocation.PathOrSkip("superputty");
+
+        var slice = Depscan.Dosai.GetMethodsSlice(path);
+
+        Assert.Equal(["net48"], slice.Metadata!.TargetFrameworks);
+        var start = CallTo(slice, "System.Diagnostics.Process.Start(", "SuperPutty/Utils/ExternalApplications.cs", 31);
+        Assert.Equal("System.dll", start.Module);
+        var client = CallTo(slice, "SshClient", "SuperPutty/ctlSshNetPanel.cs", 45);
+        Assert.Equal("pkg:nuget/SSH.NET@2026.0.1", client.Purl);
+    }
+
+    [SkippableFact]
     public void Net10WindowsApplication_BindsWpfTypes()
     {
         var path = CorpusLocation.PathOrSkip("SwiftList");
