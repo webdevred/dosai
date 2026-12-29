@@ -33,6 +33,20 @@ public class CorpusTargetFrameworkTests
     }
 
     [SkippableFact]
+    public void NetStandardLibrary_BindsItsFrameworkAndPackages()
+    {
+        var path = CorpusLocation.PathOrSkip("OpenAI-API-dotnet/OpenAI_API");
+
+        var slice = Depscan.Dosai.GetMethodsSlice(path);
+
+        Assert.Equal(["netstandard2.0"], slice.Metadata!.TargetFrameworks);
+        var send = CallTo(slice, "System.Net.Http.HttpClient.SendAsync(", "EndpointBase.cs", 133);
+        Assert.Equal("netstandard.dll", send.Module);
+        var serialize = CallTo(slice, "Newtonsoft.Json.JsonConvert.SerializeObject(", "EndpointBase.cs", 128);
+        Assert.Equal("pkg:nuget/Newtonsoft.Json@13.0.3", serialize.Purl);
+    }
+
+    [SkippableFact]
     public void LargeNet10Application_KeepsItsEndpoints()
     {
         var path = CorpusLocation.PathOrSkip("btcpayserver");

@@ -83,6 +83,13 @@ clone_at_commit \
     "${CORPUS_ROOT}/SwiftList"
 dotnet build "${CORPUS_ROOT}/SwiftList/SwiftList.slnx" -v quiet -p:NuGetAudit=false -p:EnableWindowsTargeting=true
 
+echo "==> OpenAI-API-dotnet (netstandard2.0 library)"
+clone_at_commit \
+    https://github.com/OkGoDoIt/OpenAI-API-dotnet \
+    8e80c75afc33de0124b8e1028c33f1f494b5a73b \
+    "${CORPUS_ROOT}/OpenAI-API-dotnet"
+dotnet build "${CORPUS_ROOT}/OpenAI-API-dotnet/OpenAI_API/OpenAI_API.csproj" -v quiet -p:NuGetAudit=false
+
 echo "==> issue78-mailkit (issue #78 repro: a console app whose only package is MailKit, built into bin/)"
 ISSUE78="${CORPUS_ROOT}/issue78-mailkit"
 mkdir -p "${ISSUE78}"
