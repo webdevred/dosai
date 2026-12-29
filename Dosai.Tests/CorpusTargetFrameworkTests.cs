@@ -61,6 +61,39 @@ public class CorpusTargetFrameworkTests
     }
 
     [SkippableFact]
+    public void TreeWithSeveralTargets_BindsEachProjectToItsOwnFramework()
+    {
+        var path = CorpusLocation.PathOrSkip("YTSubConverter");
+
+        var slice = Depscan.Dosai.GetMethodsSlice(path);
+
+        const string toHashSet = "System.Linq.Enumerable.ToHashSet<";
+        const string toList = "System.Linq.Enumerable.ToList<";
+        var net48 = CallTo(slice, toHashSet, "YTSubConverter.UI.Win/MainForm.cs", 38);
+        Assert.Equal("System.Core.dll", net48.Module);
+        var netStandard = CallTo(slice, toList, "YTSubConverter.Shared/AssStyleOptionsList.cs", 20);
+        Assert.Equal("netstandard.dll", netStandard.Module);
+        var net10 = CallTo(slice, toHashSet, "YTSubConverter.UI.Linux/MainWindow.cs", 70);
+        Assert.Equal("System.Linq.dll", net10.Module);
+    }
+
+    [SkippableFact]
+    public void TreeWithSeveralTargets_BindsACallBetweenProjectsToTheSource()
+    {
+        var path = CorpusLocation.PathOrSkip("YTSubConverter");
+
+        var slice = Depscan.Dosai.GetMethodsSlice(path);
+
+        var load = CallTo(
+            slice
+            , "YTSubConverter.Shared.Formats.SubtitleDocument.Load(string)"
+            , "YTSubConverter.UI.Win/MainForm.cs"
+            , 107
+        );
+        Assert.Equal("Dosai.SourceAnalysis.CSharp.dll", load.Module);
+    }
+
+    [SkippableFact]
     public void LargeNet10Application_KeepsItsEndpoints()
     {
         var path = CorpusLocation.PathOrSkip("btcpayserver");
