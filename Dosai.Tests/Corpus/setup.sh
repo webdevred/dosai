@@ -76,6 +76,13 @@ clone_at_commit \
     "${CORPUS_ROOT}/btcpayserver"
 dotnet restore "${CORPUS_ROOT}/btcpayserver/BTCPayServer/BTCPayServer.csproj" -v quiet -p:NuGetAudit=false
 
+echo "==> SwiftList (net10.0-windows WPF app)"
+clone_at_commit \
+    https://github.com/SwiftList/SwiftList \
+    ef39db8c2aac8507130b789d5448f5305c5dfd27 \
+    "${CORPUS_ROOT}/SwiftList"
+dotnet build "${CORPUS_ROOT}/SwiftList/SwiftList.slnx" -v quiet -p:NuGetAudit=false -p:EnableWindowsTargeting=true
+
 echo "==> issue78-mailkit (issue #78 repro: a console app whose only package is MailKit, built into bin/)"
 ISSUE78="${CORPUS_ROOT}/issue78-mailkit"
 mkdir -p "${ISSUE78}"
